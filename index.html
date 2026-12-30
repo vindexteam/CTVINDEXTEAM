@@ -55,6 +55,7 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeri
 <button data-tab="team">2. Equipe</button>
 <button data-tab="strategies">3. Estratégias</button>
 <button data-tab="setups">4. Setups</button>
+<button data-tab="races">5. Corridas</button>
 </nav>
 
 <section id="setup">
@@ -113,6 +114,20 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeri
 <p id="su_msg" class="help" role="status"></p><div id="su_out"></div>
 <p class="help">Conversão baseada no projeto aberto Race Element. Se algum valor diferir do ACC, vale o do jogo. "?" = valor fora da tabela. Q = classificação, R = corrida, DRY = seco, WET = chuva.</p>
 </section>
+<section id="races" hidden>
+<h2>Corridas e eventos</h2>
+<p class="sub">Registre as provas em que a equipe se inscreveu. Digite o horário no seu fuso; cada pessoa vê convertido para o dela. Em uma sala, todos veem a mesma lista.</p>
+<div class="panel"><h3 id="raceFormTitle">Nova corrida</h3><div class="grid">
+<label>Nome da prova<input id="raceName" maxlength="80" placeholder="Ex.: SimGrid 8h Spa"></label>
+<label>Pista<input id="raceTrack" maxlength="60"></label>
+<label>Carro<input id="raceCar" maxlength="60"></label>
+<label>Data<input id="raceDate" type="date"></label>
+<label>Hora de largada<input id="raceTime" type="time"></label>
+<label>Link do evento (opcional)<input id="raceLink" type="url" placeholder="https://"></label>
+<label>Observações<input id="raceNotes" maxlength="300" placeholder="Ex.: treino sexta 20h"></label>
+</div><div class="row"><button class="primary" id="raceSave">Salvar corrida</button><button id="raceCancel" hidden>Cancelar edição</button><span class="help" id="raceMsg" role="status">A corrida nova já guarda a estratégia que está montada agora.</span></div></div>
+<div id="raceList"></div>
+</section>
 <section id="live" hidden>
 <h2>Central de corrida ao vivo</h2>
 <div class="metrics" id="liveMetrics"></div>
@@ -162,7 +177,7 @@ function ensureDrivers(){
  while(driversData.length<count){const i=driversData.length;driversData.push({name:`Piloto ${i+1}`,lap:$('lap').value||'8:40',cons:num('cons',13)});}
  if(driversData.length>count)driversData=driversData.slice(0,count);
 }
-function renderDrivers(){ensureDrivers();$('driverRows').innerHTML=driversData.map((d,i)=>`<tr><td>${i+1}</td><td><input data-driver="${i}" data-field="name" value="${d.name.replaceAll('&','&amp;').replaceAll('"','&quot;')}"></td><td><input data-driver="${i}" data-field="lap" value="${d.lap}"></td><td><input data-driver="${i}" data-field="cons" type="number" min="0.1" step="0.1" value="${d.cons}"></td></tr>`).join('');$('teamRoster').innerHTML=driversData.map((d,i)=>`<div class="stint"><span><b>${i+1}. ${d.name||'Piloto sem nome'}</b><br><span class="help">Média: ${d.lap} · Consumo: ${Number(d.cons).toFixed(1)} L/volta</span></span></div>`).join('');}
+function renderDrivers(){ensureDrivers();$('driverRows').innerHTML=driversData.map((d,i)=>`<tr><td>${i+1}</td><td><input data-driver="${i}" data-field="name" value="${esc(d.name)}"></td><td><input data-driver="${i}" data-field="lap" value="${esc(d.lap)}"></td><td><input data-driver="${i}" data-field="cons" type="number" min="0.1" step="0.1" value="${esc(d.cons)}"></td></tr>`).join('');$('teamRoster').innerHTML=driversData.map((d,i)=>`<div class="stint"><span><b>${i+1}. ${esc(d.name||'Piloto sem nome')}</b><br><span class="help">Média: ${esc(d.lap)} · Consumo: ${Number(d.cons).toFixed(1)} L/volta</span></span></div>`).join('');}
 const sid=()=>strategies[selected]?.id||'balanced';
 function driverForStint(i){ensureDrivers();const idx=Number(assignments[`${sid()}-${i}`]??(i%driversData.length));return Math.max(0,Math.min(driversData.length-1,idx));}
 function assignAll(mode){ensureDrivers();const s=strategies[selected];if(!s)return;let order=driversData.map((d,i)=>({i,lap:lapSeconds(d.lap)||cfg().lap,cons:Number(d.cons)||cfg().cons}));if(mode==='fast')order.sort((a,b)=>a.lap-b.lap);else if(mode==='economy')order.sort((a,b)=>a.cons-b.cons);s.r.rows.forEach((row,i)=>{let idx;if(mode==='fast'||mode==='economy')idx=order[i%order.length].i;else idx=i%driversData.length;assignments[`${sid()}-${i}`]=idx;});refresh();}
@@ -250,8 +265,9 @@ function renderSelected(){const s=strategies[selected],rows=planRows(),name=i=>d
  $('timeline').innerHTML=rows.map(x=>`<div style="flex:${Math.max(1,x.time)};background:${COLORS[x.pi%8]}" title="${esc(name(x.pi))}: ${x.n} voltas">${esc(name(x.pi))} · ${x.n}v</div>`).join('');
  $('stintRows').innerHTML=rows.map(x=>`<article class="sc" style="--c:${COLORS[x.pi%8]}"><div class="sc-top"><b>Stint ${x.i+1}</b><select data-stint-driver="${x.i}" aria-label="Piloto do stint ${x.i+1}">${driversData.map((d,j)=>`<option value="${j}" ${j===x.pi?'selected':''}>${esc(name(j))}</option>`).join('')}</select><span>${x.n} voltas</span><span>${fmt(x.start)} → ${fmt(x.end)}</span><span class="help">Larga com ${x.fuelStart.toFixed(1)} L · termina com ${x.fuelRemaining.toFixed(1)} L</span></div>${x.isPit?`<div class="sc-pit"><b>Box na volta ${x.box}</b><span>+${x.refuel.toFixed(1)} L</span><label><input type="checkbox" data-pit-tyres="${x.i}" ${x.tyre?'checked':''}>Pneus</label><label><input type="checkbox" data-pit-swap="${x.i}" ${x.swap?'checked':''}>Troca piloto${x.swap?' → '+esc(name(x.next)):''}</label><span class="warn">Parada ${fmt(x.pit)}</span></div>`:'<div class="sc-pit"><b>Bandeirada</b></div>'}</article>`).join('');
  $('driverImpact').innerHTML=driversData.map((d,i)=>{const m=rows.filter(x=>x.pi===i);return `<tr><td>${esc(name(i))}</td><td>${m.length}</td><td>${m.reduce((a,x)=>a+x.n,0)}</td><td>${fmt(m.reduce((a,x)=>a+x.time,0))}</td><td>${m.reduce((a,x)=>a+x.n*x.pilotCons,0).toFixed(1)} L</td><td>${esc(d.lap)}</td></tr>`}).join('');}
-function copyPlan(){const s=strategies[selected];if(!s)return;const name=i=>driversData[i]?.name||'Piloto '+(i+1);
- const text=[`VINDEX · ${s.name}`,`${s.r.laps} voltas · ${s.r.rows.length-1} paradas`,''].concat(planRows().map(x=>`${x.i+1}) ${name(x.pi)} · ${x.n} voltas · ${fmt(x.start)}–${fmt(x.end)}`+(x.isPit?`\n   BOX volta ${x.box}: +${Math.ceil(x.refuel)} L${x.tyre?', pneus':''}${x.swap?', entra '+name(x.next):''}`:'\n   Bandeirada'))).join('\n');
+function planText(){const s=strategies[selected];if(!s)return'';const name=i=>driversData[i]?.name||'Piloto '+(i+1);
+ return [`VINDEX · ${s.name}`,`${s.r.laps} voltas · ${s.r.rows.length-1} paradas`,''].concat(planRows().map(x=>`${x.i+1}) ${name(x.pi)} · ${x.n} voltas · ${fmt(x.start)}–${fmt(x.end)}`+(x.isPit?`\n   BOX volta ${x.box}: +${Math.ceil(x.refuel)} L${x.tyre?', pneus':''}${x.swap?', entra '+name(x.next):''}`:'\n   Bandeirada'))).join('\n');}
+function copyPlan(){const text=planText();if(!text)return;
  const fallback=()=>{const a=$('copyText');a.hidden=false;a.value=text;a.select();$('copyMsg').textContent='Texto selecionado: copie manualmente.'};
  try{navigator.clipboard.writeText(text).then(()=>$('copyMsg').textContent='Copiado.',fallback)}catch(e){fallback()}}
 
@@ -260,7 +276,36 @@ function renderLive(){const c=cfg(),base=strategies[0]?.r,done=Math.max(0,Math.f
  $('liveAdvice').innerHTML=`<b>Recomendação:</b> ${need<=fuelLaps?'Com o combustível atual, há autonomia estimada para chegar ao fim.':'Planeje uma parada adicional ou economize combustível.'}<br><br><b>Combustível atual:</b> ${fuel.toFixed(1)} L (${fuelLaps} voltas úteis).<br><b>Piloto atual:</b> ${$('liveDriver').value||'—'}. <b>Próximo piloto:</b> ${$('nextDriver').value||'—'}.<br><b>Paradas extras registradas:</b> ${extra}. <b>Tempo perdido total informado:</b> ${fmt(lost)}.<br><b>Próxima ação:</b> ${need>fuelLaps?`abastecer aproximadamente ${Math.ceil(refuel)} L e reavaliar após a parada`:'monitorar consumo e atualizar a telemetria em algumas voltas'}.<br><span class="help">Cálculo simplificado: não lê telemetria automaticamente do ACC; depende dos dados informados.</span>`;
  $('incidentList').innerHTML=incidents.map((x,i)=>`<div class="stint"><span>${x.name}</span><span>${fmt(x.time)} perdidos · ${x.stops} parada(s) <button data-incident-remove="${i}">Desfazer</button></span></div>`).join('')||'<div class="empty">Nenhuma ocorrência registrada.</div>';}
 function renderHistory(){const box=$('historyList');if(!history.length){box.innerHTML='<div class="empty">Nenhuma corrida salva.</div>';return}box.innerHTML=history.map((h,i)=>`<div class="stint"><span><b>${h.name}</b><br><span class="help">${h.date} · ${h.duration} · ${h.laps} voltas estimadas · ${h.stops} paradas · ${h.strategy}</span></span><button class="danger" data-history-remove="${i}">Excluir</button></div>`).join('')}
-function refresh(){renderDrivers();renderSetup();renderStrategies();renderLive();renderHistory()}
+// ---- Corridas e eventos ----
+let races=loadRaces(),editingRace='';
+function loadRaces(){try{const x=JSON.parse(localStorage.getItem('pitwall_acc_events')||'{}');return x&&typeof x==='object'?x:{}}catch(e){return {}}}
+function persistRaces(){try{localStorage.setItem('pitwall_acc_events',JSON.stringify(races))}catch(e){}}
+function currentPlan(){return {config:Object.fromEntries(ids.map(id=>[id,$(id).value])),drivers:driversData.map(d=>({...d})),assignments:{...assignments},pitOptions:{...pitOptions},selected,text:planText()}}
+function when(iso){const d=new Date(iso),o={weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'};
+ const br=d.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});return `${d.toLocaleString('pt-BR',o)} (seu horário) · ${br} em Brasília`}
+function left(iso){const m=Math.floor((new Date(iso)-Date.now())/60000);if(m<=0)return 'Largada já passou';const d=Math.floor(m/1440),h=Math.floor(m%1440/60);return 'Faltam '+(d?d+' dia(s) ':'')+(h?h+' h ':'')+(m%60)+' min'}
+function renderRaces(){const now=Date.now(),t=r=>new Date(r.start).getTime(),list=Object.entries(races).filter(([,r])=>r&&Number.isFinite(t(r)));
+ list.sort(([,a],[,b])=>{const pa=t(a)<now,pb=t(b)<now;return pa!==pb?pa-pb:pa?t(b)-t(a):t(a)-t(b)});
+ const open=[...document.querySelectorAll('#raceList details[open]')].map(x=>x.dataset.id);
+ $('raceList').innerHTML=list.map(([id,r])=>`<div class="panel"><h3>${esc(r.name)}</h3><p><b>${esc(when(r.start))}</b><br><span class="${t(r)<now?'help':'warn'}">${left(r.start)}</span></p><p class="help">${[r.track,r.car,r.notes].filter(Boolean).map(esc).join(' · ')}${/^https?:\/\//i.test(r.link||'')?` · <a href="${esc(r.link)}" target="_blank" rel="noopener">Página do evento</a>`:''}</p>${r.plan?.text?`<details data-id="${esc(id)}" ${open.includes(id)?'open':''}><summary>Ver estratégia salva</summary><pre style="white-space:pre-wrap">${esc(r.plan.text)}</pre></details>`:''}<div class="row"><button class="primary" data-race="load" data-id="${esc(id)}">Abrir estratégia</button><button data-race="save" data-id="${esc(id)}">Salvar estratégia atual aqui</button><button data-race="edit" data-id="${esc(id)}">Editar</button><button class="danger" data-race="delete" data-id="${esc(id)}">Excluir</button></div></div>`).join('')||'<div class="empty">Nenhuma corrida registrada.</div>'}
+function raceForm(id){editingRace=id;const r=races[id],d=r?new Date(r.start):null,z=n=>String(n).padStart(2,'0');
+ $('raceName').value=r?.name||'';$('raceTrack').value=r?.track||'';$('raceCar').value=r?.car||'';$('raceLink').value=r?.link||'';$('raceNotes').value=r?.notes||'';
+ $('raceDate').value=d?`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`:'';$('raceTime').value=d?`${z(d.getHours())}:${z(d.getMinutes())}`:'';
+ $('raceFormTitle').textContent=r?'Editar corrida':'Nova corrida';$('raceCancel').hidden=!r}
+$('raceSave').addEventListener('click',()=>{const name=$('raceName').value.trim(),start=new Date(`${$('raceDate').value}T${$('raceTime').value}`);
+ if(!name||!$('raceDate').value||!$('raceTime').value||isNaN(start)){$('raceMsg').textContent='Preencha nome, data e hora de largada.';return}
+ const id=editingRace&&races[editingRace]?editingRace:Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ races[id]={name,start:start.toISOString(),track:$('raceTrack').value.trim(),car:$('raceCar').value.trim(),link:$('raceLink').value.trim(),notes:$('raceNotes').value.trim(),plan:races[id]?.plan||currentPlan()};
+ persistRaces();raceForm('');renderRaces();$('raceMsg').textContent='Corrida salva.'});
+$('raceCancel').addEventListener('click',()=>raceForm(''));
+$('raceList').addEventListener('click',e=>{const b=e.target.closest('[data-race]');if(!b)return;const id=b.dataset.id,r=races[id],act=b.dataset.race;if(!r)return;
+ if(act==='edit'){raceForm(id);$('raceName').focus()}
+ else if(act==='delete'){if(!confirm(`Excluir "${r.name}"?`))return;delete races[id];if(editingRace===id)raceForm('');persistRaces();renderRaces()}
+ else if(act==='save'){if(!confirm(`Substituir a estratégia de "${r.name}" pela que está montada agora?`))return;r.plan=currentPlan();persistRaces();renderRaces()}
+ else if(r.plan){if(!confirm('Abrir esta estratégia? Ela substitui a que está montada agora (para toda a sala).'))return;const p=r.plan;
+  Object.entries(p.config||{}).forEach(([k,v])=>{if(ids.includes(k))$(k).value=v});driversData=(p.drivers||[]).slice(0,8).map(d=>({...d}));assignments={...p.assignments};pitOptions={...p.pitOptions};selected=p.selected||0;persistDrivers();refresh();document.querySelector('nav [data-tab="strategies"]').click()}});
+setInterval(()=>{if(!$('races').hidden&&!document.querySelector('#raceList:focus-within'))renderRaces()},30000);
+function refresh(){renderDrivers();renderSetup();renderStrategies();renderLive();renderHistory();renderRaces()}
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==b.dataset.tab);refresh()}));
 ids.forEach(id=>$(id).addEventListener('change',refresh));
 $('recalc').addEventListener('click',refresh);
@@ -290,6 +335,8 @@ $('reset').addEventListener('click',()=>{const defaults={duration:8,lap:'8:40',c
 // ---- Sala da equipe: sincroniza pelo Firebase Realtime Database ----
 const DB='https://vindexteam-a4358-default-rtdb.firebaseio.com';
 const LIVE=['liveLaps','liveFuel','liveLap','liveCons','liveDriver','nextDriver','liveLost'];
+const shared=()=>{try{return JSON.parse(localStorage.getItem('pitwall_acc_shared')||'[]')}catch(e){return []}};
+function markShared(keys){try{localStorage.setItem('pitwall_acc_shared',JSON.stringify([...new Set([...shared(),...keys.filter(k=>k.startsWith('e_')).map(k=>room+'/'+k)])]))}catch(e){}}
 let room='',source=null,base={},inbox={},ready=false,sending=false;
 const status=t=>$('roomStatus').textContent=t;
 const url=()=>`${DB}/salas/${room}.json`;
@@ -297,9 +344,11 @@ function snapshot(){const o={};[...ids,...LIVE].forEach(k=>o['c_'+k]=JSON.string
  driversData.forEach((d,i)=>['name','lap','cons'].forEach(f=>o[`d_${i}_${f}`]=JSON.stringify(d[f])));
  Object.entries(assignments).forEach(([k,v])=>o['a_'+k]=JSON.stringify(v));
  Object.entries(pitOptions).forEach(([k,v])=>o['p_'+k]=JSON.stringify(v));
+ Object.entries(races).forEach(([k,v])=>o['e_'+k]=JSON.stringify(v));
  o.selected=JSON.stringify(selected);o.incidents=JSON.stringify(incidents);return o}
 function write(k,raw){const v=raw===undefined?undefined:JSON.parse(raw),t=k.slice(0,2),n=k.slice(2);
  if(t==='c_'){if(v!==undefined&&(ids.includes(n)||LIVE.includes(n)))$(n).value=v}
+ else if(t==='e_'){if(v===undefined)delete races[n];else races[n]=v}
  else if(t==='d_'){const [i,f]=n.split('_');if(v!==undefined&&driversData[i])driversData[i][f]=v}
  else if(t==='a_'){if(v===undefined)delete assignments[n];else assignments[n]=v}
  else if(t==='p_'){if(v===undefined)delete pitOptions[n];else pitOptions[n]=v}
@@ -316,7 +365,7 @@ function applyInbox(){if(!ready||typing())return;const keys=Object.keys(inbox);i
  const todo=keys.filter(k=>mine[k]===base[k]);
  todo.filter(k=>k.startsWith('c_')).forEach(k=>write(k,inbox[k]));ensureDrivers();
  todo.filter(k=>!k.startsWith('c_')).forEach(k=>write(k,inbox[k]));
- inbox={};persistDrivers();
+ inbox={};persistDrivers();persistRaces();
  const f=document.activeElement,sel=f?.dataset?.driver!==undefined?`[data-driver="${f.dataset.driver}"][data-field="${f.dataset.field}"]`:null;
  refresh();if(sel)document.querySelector(sel)?.focus();
  const now=snapshot();todo.forEach(k=>{if(now[k]===undefined)delete base[k];else base[k]=now[k]})}
@@ -325,18 +374,20 @@ async function send(){if(!ready||sending)return;
  new Set([...Object.keys(now),...Object.keys(base)]).forEach(k=>{if(now[k]!==base[k]&&!(k in inbox)&&!(typing()&&k==='c_'+editing.id))diff[k]=now[k]??null});
  if(!Object.keys(diff).length)return;sending=true;const r=room;
  try{const res=await fetch(url(),{method:'PATCH',body:JSON.stringify(diff)});if(!res.ok)throw 0;
-  if(r===room){Object.entries(diff).forEach(([k,v])=>{if(v===null)delete base[k];else base[k]=v});status(`Na sala "${room}" · sincronizado às ${new Date().toLocaleTimeString('pt-BR')}`)}}
+  if(r===room){markShared(Object.keys(diff));Object.entries(diff).forEach(([k,v])=>{if(v===null)delete base[k];else base[k]=v});status(`Na sala "${room}" · sincronizado às ${new Date().toLocaleTimeString('pt-BR')}`)}}
  catch(e){status('Sem conexão: suas mudanças serão reenviadas.')}
  sending=false}
 function receive(e){const {path,data}=JSON.parse(e.data),changes={};
  if(path==='/'&&e.type==='put'){
   if(!ready){ready=true;base=data?snapshot():{};
-   if(data)Object.keys(base).forEach(k=>{if(/^(a_|p_|incidents)/.test(k))changes[k]=undefined});
+   if(data)Object.keys(base).forEach(k=>{if(/^(a_|p_|incidents)/.test(k))changes[k]=undefined;
+    else if(k.startsWith('e_')&&!(k in data)){if(shared().includes(room+'/'+k))changes[k]=undefined;else delete base[k]}});
    status(data?`Na sala "${room}" · dados da equipe carregados`:`Sala "${room}" criada com os seus dados. Se esperava entrar em uma sala existente, confira o código.`)}
   else Object.keys(base).forEach(k=>{if(!data||!(k in data))changes[k]=undefined});
   Object.assign(changes,data||{})}
  else if(path==='/')Object.assign(changes,data);
  else changes[path.slice(1)]=data;
+ markShared(Object.keys(data&&path==='/'?data:{}).concat(path==='/'?[]:[path.slice(1)]));
  const mine=snapshot();
  Object.entries(changes).forEach(([k,v])=>{v=v??undefined;if(v!==mine[k])inbox[k]=v;else if(v!==undefined)base[k]=v;else delete base[k]});
  applyInbox();send()}
