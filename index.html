@@ -117,13 +117,14 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeri
 <section id="races" hidden>
 <h2>Corridas e eventos</h2>
 <p class="sub">Registre as provas em que a equipe se inscreveu. Digite o horário no seu fuso; cada pessoa vê convertido para o dela. Em uma sala, todos veem a mesma lista.</p>
-<div class="panel"><h3 id="raceFormTitle">Nova corrida</h3><div class="grid">
+<p class="empty" id="raceLocked">Entre na sala da equipe com o código para ver e registrar as corridas.</p>
+<div class="panel" id="raceFormPanel"><h3 id="raceFormTitle">Nova corrida</h3><div class="grid">
+<label>Link do evento (opcional)<input id="raceLink" type="url" placeholder="https://"></label>
 <label>Nome da prova<input id="raceName" maxlength="80" placeholder="Ex.: SimGrid 8h Spa"></label>
 <label>Pista<input id="raceTrack" maxlength="60"></label>
 <label>Carro<input id="raceCar" maxlength="60"></label>
 <label>Data<input id="raceDate" type="date"></label>
 <label>Hora de largada<input id="raceTime" type="time"></label>
-<label>Link do evento (opcional)<input id="raceLink" type="url" placeholder="https://"></label>
 <label>Observações<input id="raceNotes" maxlength="300" placeholder="Ex.: treino sexta 20h"></label>
 </div><div class="row"><button class="primary" id="raceSave">Salvar corrida</button><button id="raceCancel" hidden>Cancelar edição</button><span class="help" id="raceMsg" role="status">A corrida nova já guarda a estratégia que está montada agora.</span></div></div>
 <div id="raceList"></div>
@@ -284,7 +285,7 @@ function currentPlan(){return {config:Object.fromEntries(ids.map(id=>[id,$(id).v
 function when(iso){const d=new Date(iso),o={weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'};
  const br=d.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});return `${d.toLocaleString('pt-BR',o)} (seu horário) · ${br} em Brasília`}
 function left(iso){const m=Math.floor((new Date(iso)-Date.now())/60000);if(m<=0)return 'Largada já passou';const d=Math.floor(m/1440),h=Math.floor(m%1440/60);return 'Faltam '+(d?d+' dia(s) ':'')+(h?h+' h ':'')+(m%60)+' min'}
-function renderRaces(){const now=Date.now(),t=r=>new Date(r.start).getTime(),list=Object.entries(races).filter(([,r])=>r&&Number.isFinite(t(r)));
+function renderRaces(){$('raceLocked').hidden=!!room;$('raceFormPanel').hidden=!room;if(!room){$('raceList').innerHTML='';return}const now=Date.now(),t=r=>new Date(r.start).getTime(),list=Object.entries(races).filter(([,r])=>r&&Number.isFinite(t(r)));
  list.sort(([,a],[,b])=>{const pa=t(a)<now,pb=t(b)<now;return pa!==pb?pa-pb:pa?t(b)-t(a):t(a)-t(b)});
  const open=[...document.querySelectorAll('#raceList details[open]')].map(x=>x.dataset.id);
  $('raceList').innerHTML=list.map(([id,r])=>`<div class="panel"><h3>${esc(r.name)}</h3><p><b>${esc(when(r.start))}</b><br><span class="${t(r)<now?'help':'warn'}">${left(r.start)}</span></p><p class="help">${[r.track,r.car,r.notes].filter(Boolean).map(esc).join(' · ')}${/^https?:\/\//i.test(r.link||'')?` · <a href="${esc(r.link)}" target="_blank" rel="noopener">Página do evento</a>`:''}</p>${r.plan?.text?`<details data-id="${esc(id)}" ${open.includes(id)?'open':''}><summary>Ver estratégia salva</summary><pre style="white-space:pre-wrap">${esc(r.plan.text)}</pre></details>`:''}<div class="row"><button class="primary" data-race="load" data-id="${esc(id)}">Abrir estratégia</button><button data-race="save" data-id="${esc(id)}">Salvar estratégia atual aqui</button><button data-race="edit" data-id="${esc(id)}">Editar</button><button class="danger" data-race="delete" data-id="${esc(id)}">Excluir</button></div></div>`).join('')||'<div class="empty">Nenhuma corrida registrada.</div>'}
@@ -390,11 +391,18 @@ function receive(e){const {path,data}=JSON.parse(e.data),changes={};
  markShared(Object.keys(data&&path==='/'?data:{}).concat(path==='/'?[]:[path.slice(1)]));
  const mine=snapshot();
  Object.entries(changes).forEach(([k,v])=>{v=v??undefined;if(v!==mine[k])inbox[k]=v;else if(v!==undefined)base[k]=v;else delete base[k]});
- applyInbox();send()}
-function leave(){if(source)source.close();source=null;room='';ready=false;base={};inbox={};try{localStorage.removeItem('pitwall_acc_room')}catch(e){}status('Fora de uma sala: os dados ficam só neste navegador.')}
+ applyInbox();renderRaces();send()}
+function disconnect(){if(source)source.close();source=null;room='';ready=false;base={};inbox={};try{localStorage.removeItem('pitwall_acc_room')}catch(e){}status('Fora de uma sala.')}
+function leave(){disconnect();
+ $('reset').click();pitOptions={};races={};LIVE.forEach(k=>$(k).value=$(k).defaultValue);
+ raceForm('');$('raceMsg').textContent='';$('roomCode').value='';$('copyText').value='';$('copyText').hidden=true;$('copyMsg').textContent='';$('timeline').innerHTML='';
+ persistDrivers();persistRaces();refresh();
+ const u=new URL(location.href);u.searchParams.delete('sala');window.history.replaceState(null,'',u);
+ document.querySelector('nav [data-tab="setup"]').click();window.scrollTo(0,0);
+ status('Você saiu da sala. Para ver os dados da equipe, entre com o código.')}
 async function join(code){code=String(code).trim().toLowerCase().replace(/\s+/g,'-');
  if(!/^[a-z0-9-]{8,40}$/.test(code)){status('Use de 8 a 40 letras sem acento, números ou hífen.');return}
- leave();room=code;$('roomCode').value=code;status('Conectando...');
+ if(room&&room!==code)leave();else disconnect();room=code;$('roomCode').value=code;status('Conectando...');
  try{const res=await fetch(url());if(res.status===401||res.status===403){status('Acesso negado pelo Firebase: confira se as Regras foram publicadas.');room='';return}if(!res.ok)throw 0}
  catch(e){status('Não consegui conectar ao Firebase. Confira a internet e tente de novo.');room='';return}
  if(room!==code)return;
