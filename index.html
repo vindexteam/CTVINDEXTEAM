@@ -68,7 +68,6 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeri
 <button class="active" data-group="setups">Setups</button>
 <button data-group="enduro">Enduro</button>
 <button data-group="sprint">Corrida</button>
-<button data-group="champ">Campeonato</button>
 <button data-group="agenda">Agenda</button>
 <button data-group="community">Comunidade</button>
 </nav>
@@ -172,8 +171,8 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeri
 </section>
 <section id="agenda" hidden>
 <h2>Agenda de endurance</h2>
-<p class="sub">Publique as provas e marque se você pode correr. Todos com login veem.</p>
-<div class="panel"><h3 id="agTitle">Publicar prova</h3><div class="grid">
+<p class="sub">Veja as provas publicadas e marque se você pode correr.</p>
+<div class="panel" id="agFormPanel" hidden><h3 id="agTitle">Publicar prova</h3><div class="grid">
 <label>Nome da prova<input id="ag_name" maxlength="80"></label>
 <label>Data<input id="ag_date" type="date"></label>
 <label>Largada (seu horário)<input id="ag_time" type="time"></label>
@@ -187,7 +186,7 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeri
 <section id="community" hidden>
 <h2>Comunidade VINDEX</h2>
 <div class="panel"><div class="row" id="comButtons"></div></div>
-<details class="panel"><summary>Alterar os links</summary><div class="grid">
+<details class="panel" id="comEdit" hidden><summary>Alterar os links</summary><div class="grid">
 <label>Convite do Discord<input id="com_discord" type="url" placeholder="https://discord.gg/..."></label>
 <label>Instagram da equipe<input id="com_instagram" type="url" placeholder="https://instagram.com/..."></label>
 <label>Convite do WhatsApp<input id="com_whatsapp" type="url" placeholder="https://chat.whatsapp.com/..."></label>
@@ -441,10 +440,12 @@ $('champList').addEventListener('click',e=>{const b=e.target.closest('[data-cham
 // ---- Agenda aberta: provas publicadas e presença de cada piloto ----
 const AGENDA='vindex-agenda',AG=['name','date','time','track','car','link','info'],ANSWER={sim:'Posso',talvez:'Talvez',nao:'Não posso'};
 let agenda={},agShown='',editingAg='';
+// só o administrador publica e edita; quem garante isso são as Regras do Firebase
+const isAdmin=()=>user==='adm'||user==='adm@vindex.team';
 const agUrl=()=>`${DB}/salas/${AGENDA}.json?auth=${token}`,me=()=>encodeURIComponent(user).replace(/\./g,'%2E'),agMsg=t=>$('agMsg').textContent=t;
 async function loadAgenda(){if(!token)return;try{const res=await fetch(agUrl());if(!res.ok)throw 0;agenda=await res.json()||{};renderAgenda()}catch(e){agMsg('Não consegui carregar a agenda. Confira a internet.')}}
 async function agWrite(body){try{const res=await fetch(agUrl(),{method:'PATCH',body:JSON.stringify(body)});if(!res.ok)throw 0;Object.entries(body).forEach(([k,v])=>{if(v===null)delete agenda[k];else agenda[k]=v});renderAgenda(true);return true}catch(e){agMsg('Não foi possível salvar. Tente de novo.');return false}}
-function renderAgenda(force){const box=$('agList'),now=Date.now(),sig=JSON.stringify(agenda)+Math.floor(now/60000);
+function renderAgenda(force){$('agFormPanel').hidden=!isAdmin();const box=$('agList'),now=Date.now(),sig=JSON.stringify(agenda)+Math.floor(now/60000);
  // não redesenha enquanto alguém digita os horários
  if(!force&&(sig===agShown||box.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'))return;agShown=sig;
  const t=e=>new Date(e.start).getTime(),list=Object.entries(agenda).filter(([k,e])=>k.startsWith('ev_')&&e&&Number.isFinite(t(e))).map(([k,e])=>[k.slice(3),e]).sort(([,a],[,b])=>(t(a)<now)-(t(b)<now)||t(a)-t(b));
@@ -453,11 +454,11 @@ function renderAgenda(force){const box=$('agList'),now=Date.now(),sig=JSON.strin
   return `<div class="panel"><h3>${esc(e.name)}</h3><p><b>${esc(when(e.start))}</b><br><span class="help">${left(e.start)}</span></p><p class="help">${[e.track,e.car,e.info].filter(Boolean).map(esc).join(' · ')}${/^https?:\/\//i.test(e.link||'')?` · <a href="${esc(e.link)}" target="_blank" rel="noopener">Página do evento</a>`:''}<br>Publicado por ${esc(e.by)}</p>
   <p>${Object.entries(ANSWER).map(([k,l])=>`${l} (${names(k).length}): <b>${names(k).join(', ')||'—'}</b>`).join('<br>')}</p>
   <label>Seus horários ou observação<input data-note="${esc(id)}" maxlength="80" value="${esc(mine?.note||'')}" placeholder="Ex.: das 10h às 14h"></label>
-  <div class="row">${Object.entries(ANSWER).map(([k,l])=>`<button data-ag="${k}" data-id="${esc(id)}" aria-pressed="${mine?.s===k}" ${mine?.s===k?'class="primary"':''}>${l}</button>`).join('')}${e.by===user?`<button data-ag="edit" data-id="${esc(id)}">Editar</button><button class="danger" data-ag="delete" data-id="${esc(id)}">Excluir</button>`:''}</div></div>`}).join('')||'<div class="empty">Nenhuma prova publicada.</div>'}
+  <div class="row">${Object.entries(ANSWER).map(([k,l])=>`<button data-ag="${k}" data-id="${esc(id)}" aria-pressed="${mine?.s===k}" ${mine?.s===k?'class="primary"':''}>${l}</button>`).join('')}${isAdmin()?`<button data-ag="edit" data-id="${esc(id)}">Editar</button><button class="danger" data-ag="delete" data-id="${esc(id)}">Excluir</button>`:''}</div></div>`}).join('')||'<div class="empty">Nenhuma prova publicada.</div>'}
 function agForm(id){editingAg=id;const e=agenda['ev_'+id],d=e?new Date(e.start):null,z=n=>String(n).padStart(2,'0');
  AG.forEach(f=>$('ag_'+f).value=e?.[f]||'');if(d){$('ag_date').value=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`;$('ag_time').value=`${z(d.getHours())}:${z(d.getMinutes())}`}
  $('agTitle').textContent=e?'Editar prova':'Publicar prova';$('agCancel').hidden=!e}
-$('agSave').addEventListener('click',async()=>{const v=Object.fromEntries(AG.map(f=>[f,$('ag_'+f).value.trim()])),start=new Date(`${v.date}T${v.time}`);
+$('agSave').addEventListener('click',async()=>{if(!isAdmin())return;const v=Object.fromEntries(AG.map(f=>[f,$('ag_'+f).value.trim()])),start=new Date(`${v.date}T${v.time}`);
  if(!v.name||!v.date||!v.time||isNaN(start)){agMsg('Preencha nome, data e hora da largada.');return}
  const old=agenda['ev_'+editingAg],id=old?editingAg:Date.now().toString(36)+Math.random().toString(36).slice(2,6),{date,time,...rest}=v;
  if(await agWrite({['ev_'+id]:{...rest,start:start.toISOString(),by:old?.by||user}})){agForm('');agMsg('Prova publicada.')}});
@@ -472,10 +473,10 @@ setInterval(()=>{if(!$('agenda').hidden)loadAgenda()},5000);
 // ---- Comunidade: links da equipe ----
 const NETS={discord:'Discord',instagram:'Instagram',whatsapp:'WhatsApp'};
 const safeLink=v=>/^https?:\/\//i.test(v||'');
-function renderCommunity(links){$('comButtons').innerHTML=Object.entries(NETS).map(([k,n])=>safeLink(links[k])?`<a class="netlink" href="${esc(links[k])}" target="_blank" rel="noopener">${n}</a>`:`<span class="help">${n}: link ainda não cadastrado</span>`).join('');
+function renderCommunity(links){$('comEdit').hidden=!isAdmin();$('comButtons').innerHTML=Object.entries(NETS).map(([k,n])=>safeLink(links[k])?`<a class="netlink" href="${esc(links[k])}" target="_blank" rel="noopener">${n}</a>`:`<span class="help">${n}: link ainda não cadastrado</span>`).join('');
  Object.keys(NETS).forEach(k=>$('com_'+k).value=links[k]||'')}
 async function loadCommunity(){await loadAgenda();renderCommunity(agenda.links||{})}
-$('comSave').addEventListener('click',async()=>{const links=Object.fromEntries(Object.keys(NETS).map(k=>[k,$('com_'+k).value.trim()]));
+$('comSave').addEventListener('click',async()=>{if(!isAdmin())return;const links=Object.fromEntries(Object.keys(NETS).map(k=>[k,$('com_'+k).value.trim()]));
  if(Object.values(links).some(v=>v&&!safeLink(v))){$('comMsg').textContent='Cada link precisa começar com https://';return}
  if(await agWrite({links})){renderCommunity(links);$('comMsg').textContent='Links salvos para todos.'}else $('comMsg').textContent='Não foi possível salvar.'});
 // ---- Corrida curta (solo) ----
@@ -661,7 +662,7 @@ async function renew(){if(!refreshToken)return false;
 function enter(){$('gate').hidden=true;document.querySelector('main').hidden=false;$('whoami').textContent=user;msg('');$('loginPass').value='';
  let saved='';try{saved=localStorage.getItem('pitwall_acc_room')||''}catch(e){}
  const invite=new URLSearchParams(location.search).get('sala')||saved;if(invite)join(invite);else{driversData=[];persistDrivers();refresh()}}
-function logout(text){const keep=new URL(location.href);if(room)leave();clearTimeout(timer);token=refreshToken=user='';store(null);agenda={};agShown='';$('agList').innerHTML='';agForm('');
+function logout(text){const keep=new URL(location.href);if(room)leave();clearTimeout(timer);token=refreshToken=user='';store(null);agenda={};agShown='';$('agList').innerHTML='';agForm('');$('agFormPanel').hidden=true;$('comEdit').hidden=true;$('comButtons').innerHTML='';
  try{localStorage.removeItem('pitwall_acc_room')}catch(e){}
  document.querySelector('main').hidden=true;$('gate').hidden=false;msg(typeof text==='string'?text:'');document.querySelector('#mainNav [data-group="setups"]').click()}
 $('logout').addEventListener('click',()=>logout());
